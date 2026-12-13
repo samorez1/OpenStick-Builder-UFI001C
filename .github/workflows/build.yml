@@ -1,37 +1,78 @@
-name: Build
+
+name: GateBot UFI001C Debian 13
 
 on:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: true
+          submodules: recursive
+
+      - name: Configure UFI001C
+        run: |
+          set -euxo pipefail
+
+          sed -i \
+            's|http://mirror.postmarketos.org/postmarketos/v24.06/aarch64/linux-postmarketos-qcom-msm8916-6.6-r5.apk|https://mirror.postmarketos.org/postmarketos/v25.06/aarch64/linux-postmarketos-qcom-msm8916-6.12.1-r2.apk|' \
+            scripts/debootstrap.sh
+
+          sed -i \
+            '/^cp dtbs\/\*/d' \
+            scripts/debootstrap.sh
+
+          sed -i \
+            's/    modemmanager /    modemmanager libqmi-utils iproute2 /' \
+            scripts/setup.sh
+
+          grep -F '6.12.1-r2.apk' scripts/debootstrap.sh
+          grep -F 'msm8916-thwc-ufi001c.dtb' configs/extlinux.conf
+
+          git diff
 
       - name: Install dependencies
         run: sudo sh -e scripts/install_deps.sh
 
-      - name: Build hyp and aboot firmware
+      - name: Build bootloader
         run: sudo sh -e scripts/build_hyp_aboot.sh
 
-      - name: Extract MSM8916 firmware
+      - name: Generate partition layout
         run: sudo sh -e scripts/extract_fw.sh
 
-      - name: Create rootfs
-        run: sudo sh -e scripts/debootstrap.sh
+      - name: Build Debian 13 rootfs
+        run: |
+          sudo env RELEASE=trixie bash -e -o pipefail scripts/debootstrap.sh
 
-      - name: Build gadget-tool
+          grep -F 'VERSION_CODENAME=trixie' rootfs/etc/os-release
+
+          test -s rootfs/boot/dtbs/qcom/msm8916-thwc-ufi001c.dtb
+          test -s rootfs/boot/vmlinuz
+
+      - name: Build USB gadget tools
         run: sudo sh -e scripts/build_gt.sh
 
-      - name: Create images
+      - name: Generate firmware images
         run: sudo sh -e scripts/build_images.sh
 
-      - name: Upload artifacts
+      - name: Verify build artifacts
+        run: |
+          cd files
+
+          for f in gpt_both0.bin aboot.mbn hyp.mbn rpm.mbn sbl1.mbn tz.mbn boot.bin rootfs.bin; do
+            test -s "$f"
+          done
+
+          sha256sum *.bin *.mbn > SHA256SUMS
+          ls -lh
+          cat SHA256SUMS
+
+      - name: Upload firmware
         uses: actions/upload-artifact@v4
         with:
-          name: openstick-debian
-          path: files/*
+          name: GateBot-UFI001C-Debian13
+          path: files/
+          if-no-files-found: error
