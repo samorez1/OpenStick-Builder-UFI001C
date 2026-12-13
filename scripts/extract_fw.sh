@@ -39,7 +39,35 @@ dd if=${TMPDIR}/gpt.img bs=512 skip=2 count=32 >> files/gpt_both0.bin
 dd if=${TMPDIR}/gpt.img bs=512 skip=350241 >> files/gpt_both0.bin
 
 # extract Qualcom firmware
-wget -P ${TMPDIR} http://releases.linaro.org/96boards/dragonboard410c/linaro/rescue/21.12/dragonboard-410c-bootloader-emmc-linux-176.zip
+
+ARCHIVE="dragonboard-410c-bootloader-emmc-linux-176.zip"
+
+DOWNLOADED=0
+
+for URL in \
+    "https://artifacts.codelinaro.org/artifactory/clo-549-96boards-backup/96boards/dragonboard410c/linaro/rescue/21.12/${ARCHIVE}" \
+    "https://storage.lavacloud.io/artifacts/dragonboard-410c/${ARCHIVE}"
+do
+    echo "Downloading: ${URL}"
+
+    if wget --timeout=30 --tries=2 \
+        -O "${TMPDIR}/${ARCHIVE}" "${URL}" \
+        && unzip -tq "${TMPDIR}/${ARCHIVE}"
+    then
+        DOWNLOADED=1
+        break
+    fi
+
+    rm -f "${TMPDIR}/${ARCHIVE}"
+done
+
+if [ "${DOWNLOADED}" -ne 1 ]; then
+    echo "ERROR: No valid bootloader archive found"
+    exit 1
+fi
+
+sha256sum "${TMPDIR}/${ARCHIVE}"
+
 
 unzip -o -j -d files/ ${TMPDIR}/dragonboard-410c-bootloader-emmc-linux-176.zip \
     dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
