@@ -60,6 +60,8 @@ jobs:
 
       - name: Verify build artifacts
         run: |
+          set -euo pipefail
+          sudo chown -R "$(id -u):$(id -g)" files
           cd files
 
           for f in gpt_both0.bin aboot.mbn hyp.mbn rpm.mbn sbl1.mbn tz.mbn boot.bin rootfs.bin; do
@@ -67,6 +69,7 @@ jobs:
           done
 
           sha256sum *.bin *.mbn > SHA256SUMS
+          sha256sum -c SHA256SUMS
           ls -lh
           cat SHA256SUMS
 
